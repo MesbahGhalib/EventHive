@@ -19,8 +19,9 @@ function validPrice(value: unknown): boolean {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
     return false;
   }
-  return Number.isSafeInteger(Math.round(value * 100)) &&
-    Math.round(value * 100) / 100 === value;
+  const [coefficient, exponent = "0"] = value.toString().split("e");
+  const fractionalDigits = (coefficient.split(".")[1]?.length ?? 0) - Number(exponent);
+  return fractionalDigits <= 2;
 }
 
 export function validateCreateEvent(body: Record<string, unknown>): ValidationError[] {
