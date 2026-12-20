@@ -3,8 +3,7 @@ dist/
 build/
 coverage/
 *.log
-.env
-.env.*
+.env*
 !.env.example
 .DS_Store
 Thumbs.db
@@ -13,12 +12,3 @@ Thumbs.db
 .vscode/
 .idea/
 .vercel/
-.github/modernize/
-.tsupgrader/
-checkpoints/
-batch-report.yaml
-plan.md
-requirements.md
-.vercel
-.env*
-render.yaml

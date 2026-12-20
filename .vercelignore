@@ -3,9 +3,7 @@ dist/
 build/
 coverage/
 *.log
-.env
-.env.*
-!.env.example
+.env*
 .DS_Store
 Thumbs.db
 *.tmp
@@ -13,9 +11,4 @@ Thumbs.db
 .vscode/
 .idea/
 .vercel/
-.github/modernize/
-.tsupgrader/
-checkpoints/
-batch-report.yaml
-plan.md
-requirements.md
+.github/
