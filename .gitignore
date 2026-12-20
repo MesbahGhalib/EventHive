@@ -12,9 +12,13 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+.vercel/
 .github/modernize/
 .tsupgrader/
 checkpoints/
 batch-report.yaml
 plan.md
 requirements.md
+.vercel
+.env*
+render.yaml
