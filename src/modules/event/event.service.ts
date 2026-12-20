@@ -1,22 +1,11 @@
 import { AppError } from "../../middleware/error.middleware";
-import { EventRepository, EventRow } from "./event.repository";
+import { EventRepository, EventRow, NewEvent } from "./event.repository";
 import { validateUpdateEvent } from "./event.validation";
 
 export class EventService {
   constructor(private repository: EventRepository) {}
 
-  async create(
-    organizerId: number,
-    input: {
-      title: string;
-      description: string;
-      category: string;
-      date: string;
-      location: string;
-      total_seats: number;
-      price: number;
-    }
-  ): Promise<EventRow> {
+  async create(organizerId: number, input: NewEvent): Promise<EventRow> {
     return this.repository.create({
       ...input,
       title: input.title.trim(),
@@ -31,7 +20,7 @@ export class EventService {
     return this.repository.findAll(search);
   }
 
-  async findById(id: number): Promise<Awaited<ReturnType<EventRepository["findById"]>>> {
+  async findById(id: number) {
     const event = await this.repository.findById(id);
     if (!event) throw new AppError(404, "Event not found");
     return event;
@@ -43,7 +32,7 @@ export class EventService {
     userRole: "attendee" | "organizer",
     input: unknown
   ): Promise<EventRow> {
-    const event = await this.repository.findForUpdate(id);
+    const event = await this.repository.findForOwnership(id);
     if (!event) throw new AppError(404, "Event not found");
     if (userRole !== "organizer") throw new AppError(403, "Forbidden");
     if (event.organizer_id !== userId) throw new AppError(403, "Forbidden");
@@ -69,7 +58,7 @@ export class EventService {
     userId: number,
     userRole: "attendee" | "organizer"
   ): Promise<void> {
-    const event = await this.repository.findForUpdate(id);
+    const event = await this.repository.findForOwnership(id);
     if (!event) throw new AppError(404, "Event not found");
     if (userRole !== "organizer") throw new AppError(403, "Forbidden");
     if (event.organizer_id !== userId) throw new AppError(403, "Forbidden");

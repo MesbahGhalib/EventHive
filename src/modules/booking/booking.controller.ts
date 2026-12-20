@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { AppError } from "../../middleware/error.middleware";
-import { validPositiveId } from "../../middleware/validation.middleware";
+import { requireId } from "../../middleware/validation.middleware";
 import { BookingService } from "./booking.service";
 
 export class BookingController {
@@ -32,8 +32,7 @@ export class BookingController {
   };
 
   cancel = async (request: Request, response: Response) => {
-    const id = validPositiveId(request.params.id);
-    if (!id) throw new AppError(400, "Invalid booking id");
+    const id = requireId(request.params.id);
     if (!request.user) throw new AppError(401, "Unauthorized");
     const booking = await this.service.cancel(id, request.user.id);
     response.status(200).json({

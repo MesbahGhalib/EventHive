@@ -10,24 +10,31 @@ export class AppError extends Error {
   }
 }
 
+export function invalidIdError() {
+  return new AppError(400, "Validation Error", [
+    { field: "id", message: "Must be a positive integer" },
+  ]);
+}
+
 export function errorMiddleware(
   error: unknown,
   _request: Request,
   response: Response,
   _next: NextFunction
 ) {
+  if (error instanceof URIError && "status" in error && error.status === 400) {
+    error = invalidIdError();
+  }
+
   if (
     typeof error === "object" &&
     error !== null &&
     "type" in error &&
     error.type === "entity.parse.failed"
   ) {
-    response.status(400).json({
-      success: false,
-      message: "Validation Error",
-      errors: [{ field: "body", message: "Invalid JSON body" }],
-    });
-    return;
+    error = new AppError(400, "Validation Error", [
+      { field: "body", message: "Invalid JSON body" },
+    ]);
   }
 
   if (error instanceof AppError) {

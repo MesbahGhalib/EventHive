@@ -340,6 +340,123 @@ describe("PostgreSQL API integration", { skip: !databaseUrl }, () => {
       .set("Authorization", attendeeAuth)).body.data, []);
   });
 
+  it("returns field errors for invalid IDs and malformed URL encoding", async () => {
+    for (const id of ["abc", "0", "2147483648", "%E0%A4"]) {
+      const event = `/api/v1/events/${id}`;
+      for (const call of [
+        request(app).get(event),
+        request(app).patch(event).set("Authorization", organizerToken).send({ price: 1 }),
+        request(app).delete(event).set("Authorization", organizerToken),
+        request(app).patch(`/api/v1/bookings/${id}/cancel`).set("Authorization", attendeeToken),
+      ]) {
+        const response = await call;
+        assert.equal(response.status, 400);
+        assert.deepEqual(response.body, {
+          success: false,
+          message: "Validation Error",
+          errors: [{ field: "id", message: "Must be a positive integer" }],
+        });
+      }
+    }
+  });
+
+  it("rejects malformed email addresses before registration or login", async () => {
+    for (const action of ["signup", "login"]) {
+      const response = await request(app).post(`/api/v1/auth/${action}`)
+        .send({ name: "Test", email: "not-an-email", password: "pass" });
+      assert.equal(response.status, 400);
+      assert.equal(response.body.errors[0].field, "email");
+    }
+  });
+
+  it("checks the timezone offset when creating and updating an event", async () => {
+    const input = {
+      title: "Timezone", description: "Test", category: "tech", location: "Dhaka",
+      total_seats: 3, price: 1, date: "2035-06-05T15:00:00+06:00",
+    };
+    const create = (date: string) => request(app).post("/api/v1/events")
+      .set("Authorization", organizerToken).send({ ...input, date });
+    const event = await create(input.date);
+    assert.equal(event.status, 201);
+    assert.equal(event.body.data.date, "2035-06-05T09:00:00.000Z");
+
+    for (const date of ["2035-06-05T10:00:00+16:00", "2035-06-05T10:00:00-1600"]) {
+      const update = request(app).patch(`/api/v1/events/${event.body.data.id}`)
+        .set("Authorization", organizerToken).send({ date });
+      for (const response of [await create(date), await update]) {
+        assert.equal(response.status, 400);
+        assert.equal(response.body.errors[0].field, "date");
+      }
+    }
+  });
+
+  it("preserves the exact price from the JSON number through booking and cancellation", async () => {
+    const created = await request(app).post("/api/v1/events")
+      .set("Authorization", organizerToken).type("json").send(`{
+        "title":"Concert", "description":"Music", "category":"music", "location":"Dhaka",
+        "date":"${new Date(Date.now() + 86400000).toISOString()}",
+        "total_seats":5, "price":100000000000000.01
+      }`);
+    assert.equal(created.status, 201);
+    assert.equal(created.body.data.price, "100000000000000.01");
+    const id = created.body.data.id;
+    const book = () => request(app).post("/api/v1/bookings").set("Authorization", attendeeToken)
+      .send({ event_id: id, tickets_booked: 2 });
+    const first = await book();
+    assert.equal(first.body.data.total_price, "200000000000000.02");
+    const change = (price: string) => request(app).patch(`/api/v1/events/${id}`)
+      .set("Authorization", organizerToken).type("json").send(`{"price":${price}}`);
+    for (const price of ['"12.34"', "100000000000000.001", "1e-400", "-0.01"]) {
+      const response = await change(price);
+      assert.equal(response.status, 400);
+      assert.equal(response.body.errors[0].field, "price");
+    }
+    const changed = await change("9007199254740993e-2");
+    assert.equal(changed.body.data.price, "90071992547409.93");
+    assert.equal((await book()).body.data.total_price, "180143985094819.86");
+    const cancelled = await request(app).patch(`/api/v1/bookings/${first.body.data.id}/cancel`)
+      .set("Authorization", attendeeToken);
+    assert.equal(cancelled.body.data.total_price, "200000000000000.02");
+    assert.equal((await change("1.2300")).body.data.price, "1.23");
+  });
+
+  it("keeps inventory and original totals consistent for direct SQL writes", async () => {
+    const organizer = jwt.verify(organizerToken, "integration-test-secret") as jwt.JwtPayload;
+    const attendee = jwt.verify(attendeeToken, "integration-test-secret") as jwt.JwtPayload;
+    const event = await db.query(
+      `INSERT INTO events (title, description, category, date, location, total_seats,
+                           available_seats, price, organizer_id)
+       VALUES ('Market', 'Test', 'local', NOW() + INTERVAL '1 day', 'Dhaka', 10, 2, 12.50, $1)
+       RETURNING id, available_seats`, [organizer.id]
+    );
+    const id = event.rows[0].id;
+    const seats = async () => (await db.query(
+      "SELECT available_seats FROM events WHERE id = $1", [id]
+    )).rows[0].available_seats;
+    assert.equal(event.rows[0].available_seats, 10);
+
+    const booking = await db.query(
+      `INSERT INTO bookings (event_id, attendee_id, tickets_booked)
+       VALUES ($1, $2, 2) RETURNING id, total_price`, [id, attendee.id]
+    );
+    const bookingId = booking.rows[0].id;
+    assert.equal(booking.rows[0].total_price, "25.00");
+    assert.equal(await seats(), 8);
+    await assert.rejects(db.query("UPDATE events SET total_seats = 1 WHERE id = $1", [id]), { code: "23514" });
+    await db.query("UPDATE events SET total_seats = 12, price = 20 WHERE id = $1", [id]);
+    assert.equal(await seats(), 10);
+    await assert.rejects(db.query(
+      "UPDATE bookings SET total_price = 1 WHERE id = $1", [bookingId]
+    ), { code: "23514" });
+    const result = await db.query(
+      "UPDATE bookings SET status = 'cancelled' WHERE id = $1 RETURNING total_price", [bookingId]
+    );
+    assert.equal(result.rows[0].total_price, "25.00");
+    assert.equal(await seats(), 12);
+    await db.query("DELETE FROM events WHERE id = $1", [id]);
+    assert.equal((await db.query("SELECT id FROM bookings WHERE id = $1", [bookingId])).rowCount, 0);
+  });
+
   it("uses the current price after waiting for a concurrent event update", async () => {
     const event = await request(app).post("/api/v1/events").set("Authorization", organizerToken).send({
       title: "Price change", description: "Test", category: "test",

@@ -24,6 +24,6 @@ export class BookingService {
     if (new Date(booking.event_date).getTime() <= Date.now()) {
       throw new AppError(400, "A booking cannot be cancelled after the event has started");
     }
-    return this.repository.cancel(id, booking.event_id, booking.tickets_booked);
+    return this.repository.cancel(id);
   }
 }

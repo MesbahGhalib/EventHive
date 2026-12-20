@@ -1,9 +1,11 @@
 import { validDatabaseText, ValidationError } from "../../middleware/validation.middleware";
+import { priceError } from "./event.price";
 
 function validDate(value: unknown): boolean {
   if (typeof value !== "string" || Number.isNaN(Date.parse(value))) return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-](\d{2}):?\d{2})?)?$/.exec(value);
   if (!match) return false;
+  if (match[4] && Number(match[4]) > 15) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
@@ -13,15 +15,6 @@ function validDate(value: unknown): boolean {
   return calendar.getUTCFullYear() === year &&
     calendar.getUTCMonth() === month - 1 &&
     calendar.getUTCDate() === day;
-}
-
-function validPrice(value: unknown): boolean {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    return false;
-  }
-  const [coefficient, exponent = "0"] = value.toString().split("e");
-  const fractionalDigits = (coefficient.split(".")[1]?.length ?? 0) - Number(exponent);
-  return fractionalDigits <= 2;
 }
 
 export function validateCreateEvent(body: Record<string, unknown>): ValidationError[] {
@@ -44,13 +37,8 @@ export function validateCreateEvent(body: Record<string, unknown>): ValidationEr
   if (!Number.isInteger(body.total_seats) || Number(body.total_seats) <= 0 || Number(body.total_seats) > 2147483647) {
     errors.push({ field: "total_seats", message: "Must be greater than 0" });
   }
-  if (!validPrice(body.price)) {
-    if (typeof body.price !== "number" || !Number.isFinite(body.price) || body.price < 0) {
-      errors.push({ field: "price", message: "Price must be 0 or greater" });
-    } else {
-      errors.push({ field: "price", message: "Price must have at most 2 decimal places" });
-    }
-  }
+  const price = priceError(body.price);
+  if (price) errors.push(price);
   return errors;
 }
 
@@ -76,15 +64,9 @@ export function validateUpdateEvent(body: Record<string, unknown>): ValidationEr
   ) {
     errors.push({ field: "total_seats", message: "Must be greater than 0" });
   }
-  if (
-    "price" in body &&
-    !validPrice(body.price)
-  ) {
-    if (typeof body.price !== "number" || !Number.isFinite(body.price) || body.price < 0) {
-      errors.push({ field: "price", message: "Price must be 0 or greater" });
-    } else {
-      errors.push({ field: "price", message: "Price must have at most 2 decimal places" });
-    }
+  if ("price" in body) {
+    const price = priceError(body.price);
+    if (price) errors.push(price);
   }
   return errors;
 }

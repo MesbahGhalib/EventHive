@@ -41,17 +41,9 @@ export class BookingRepository {
       if (event.available_seats < tickets) {
         throw new AppError(400, "Insufficient available seats for this event");
       }
-      await client.query(
-        `UPDATE events
-         SET available_seats = available_seats - $1
-         WHERE id = $2`,
-        [tickets, eventId]
-      );
       const bookingResult = await client.query(
-        `INSERT INTO bookings
-         (event_id, attendee_id, tickets_booked, total_price, status)
-         SELECT id, $2, $3::integer, ROUND(price * $3::integer, 2), 'confirmed'
-         FROM events WHERE id = $1
+        `INSERT INTO bookings (event_id, attendee_id, tickets_booked)
+         VALUES ($1, $2, $3)
          RETURNING id, event_id, attendee_id, tickets_booked, ROUND(total_price, 2) AS total_price, status,
                    created_at, updated_at`,
         [eventId, attendeeId, tickets]
@@ -111,12 +103,12 @@ export class BookingRepository {
     return result.rows[0] || null;
   }
 
-  async cancel(id: number, eventId: number, tickets: number): Promise<BookingRow> {
+  async cancel(id: number): Promise<BookingRow> {
     const client: PoolClient = await pool.connect();
     try {
       await client.query("BEGIN");
       const lockResult = await client.query(
-        `SELECT b.status, b.event_id, b.tickets_booked, e.date AS event_date
+        `SELECT b.status, e.date AS event_date
          FROM bookings b
          JOIN events e ON e.id = b.event_id
          WHERE b.id = $1
@@ -133,12 +125,6 @@ export class BookingRepository {
       if (new Date(locked.event_date).getTime() <= Date.now()) {
         throw new AppError(400, "A booking cannot be cancelled after the event has started");
       }
-      await client.query(
-        `UPDATE events
-         SET available_seats = available_seats + $1
-         WHERE id = $2`,
-        [tickets, eventId]
-      );
       const result = await client.query(
         `UPDATE bookings
          SET status = 'cancelled'

@@ -1,5 +1,16 @@
 import { pool } from "../../config/db";
 import { AppError } from "../../middleware/error.middleware";
+import type { EventPrice } from "./event.price";
+
+export type NewEvent = {
+  title: string;
+  description: string;
+  category: string;
+  date: string;
+  location: string;
+  total_seats: number;
+  price: EventPrice;
+};
 
 export type EventRow = {
   id: number;
@@ -17,20 +28,11 @@ export type EventRow = {
 };
 
 export class EventRepository {
-  async create(input: {
-    title: string;
-    description: string;
-    category: string;
-    date: string;
-    location: string;
-    total_seats: number;
-    price: number;
-    organizer_id: number;
-  }): Promise<EventRow> {
+  async create(input: NewEvent & { organizer_id: number }): Promise<EventRow> {
     const result = await pool.query(
       `INSERT INTO events
-       (title, description, category, date, location, total_seats, available_seats, price, organizer_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $6, ROUND($7::numeric, 2), $8)
+       (title, description, category, date, location, total_seats, price, organizer_id)
+       VALUES ($1, $2, $3, $4, $5, $6, ROUND($7::numeric, 2), $8)
        RETURNING id, title, description, category, date, location, total_seats,
                  available_seats, ROUND(price, 2) AS price, organizer_id, created_at, updated_at`,
       [
@@ -102,7 +104,7 @@ export class EventRepository {
     };
   }
 
-  async findForUpdate(id: number): Promise<EventRow | null> {
+  async findForOwnership(id: number): Promise<EventRow | null> {
     const result = await pool.query(
       `SELECT id, title, description, category, date, location, total_seats,
               available_seats, ROUND(price, 2) AS price, organizer_id, created_at, updated_at
@@ -112,42 +114,21 @@ export class EventRepository {
     return result.rows[0] || null;
   }
 
-  async confirmedTickets(id: number): Promise<number> {
-    const result = await pool.query(
-      `SELECT COALESCE(SUM(tickets_booked), 0) AS sold
-       FROM bookings
-       WHERE event_id = $1 AND status = 'confirmed'`,
-      [id]
-    );
-    return Number(result.rows[0].sold);
-  }
-
   async update(id: number, fields: Record<string, unknown>): Promise<EventRow> {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       const lockedEvent = await client.query(
-        `SELECT id FROM events WHERE id = $1 FOR UPDATE`,
+        `SELECT total_seats - available_seats AS sold FROM events WHERE id = $1 FOR UPDATE`,
         [id]
       );
       if (lockedEvent.rowCount === 0) throw new AppError(404, "Event not found");
 
-      let availableSeats: number | undefined;
-      if ("total_seats" in fields) {
-        const soldResult = await client.query(
-          `SELECT COALESCE(SUM(tickets_booked), 0) AS sold
-           FROM bookings
-           WHERE event_id = $1 AND status = 'confirmed'`,
-          [id]
+      if ("total_seats" in fields && Number(fields.total_seats) < lockedEvent.rows[0].sold) {
+        throw new AppError(
+          400,
+          "Total seats cannot be lower than tickets already sold"
         );
-        const sold = Number(soldResult.rows[0].sold);
-        availableSeats = Number(fields.total_seats) - sold;
-        if (availableSeats < 0) {
-          throw new AppError(
-            400,
-            "Total seats cannot be lower than tickets already sold"
-          );
-        }
       }
 
       const setParts: string[] = [];
@@ -159,12 +140,6 @@ export class EventRepository {
           ? `price = ROUND($${position}::numeric, 2)`
           : `${key} = $${position}`);
         values.push(value);
-        position++;
-      }
-
-      if (availableSeats !== undefined) {
-        setParts.push(`available_seats = $${position}`);
-        values.push(availableSeats);
         position++;
       }
 

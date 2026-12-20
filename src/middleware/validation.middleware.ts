@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { AppError } from "./error.middleware";
+import { AppError, invalidIdError } from "./error.middleware";
 
 export type ValidationError = {
   field: string;
@@ -31,4 +31,10 @@ export function validPositiveId(value: string | string[]): number | null {
   if (!/^[1-9]\d*$/.test(value)) return null;
   const id = Number(value);
   return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
+}
+
+export function requireId(value: string | string[]): number {
+  const id = validPositiveId(value);
+  if (id === null) throw invalidIdError();
+  return id;
 }

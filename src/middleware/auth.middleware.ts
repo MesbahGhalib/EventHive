@@ -26,6 +26,7 @@ export function authenticate(
     const payload = jwt.verify(token, env.jwtSecret) as JwtPayload;
     if (
       typeof payload.id !== "number" ||
+      !Number.isInteger(payload.id) || payload.id < 1 || payload.id > 2147483647 ||
       (payload.role !== "attendee" && payload.role !== "organizer")
     ) {
       throw new AppError(401, "Unauthorized");
