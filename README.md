@@ -1,10 +1,14 @@
 # EventHive API
 
-[Live API](https://eventhive-api-delta.vercel.app) · [Browse events](https://eventhive-api-delta.vercel.app/api/v1/events)
-
-Anyone can browse events and search by title or description. Sign in to reserve tickets, check your bookings or cancel before an event starts. Organizers can also manage their own events.
+Anyone can [browse events](https://eventhive-api-delta.vercel.app/api/v1/events) and search by title or description. Sign in to reserve tickets, check your bookings or cancel before an event starts. Organizers can also manage their own events.
 
 EventHive uses Express 5, TypeScript and PostgreSQL. When two people try to book the last seat, the first transaction locks the event. The second checks availability again after the lock is released.
+
+## Final Submission Checklist
+
+- [x] **GitHub Repo (Public)** — <https://github.com/MesbahGhalib/EventHive>
+- [x] **Live Deployment (Public)** — <https://eventhive-api-delta.vercel.app>
+- [x] **Interview Video (Public)** — <https://youtu.be/Rg941gxEtL8>
 
 ## Run it locally
 
