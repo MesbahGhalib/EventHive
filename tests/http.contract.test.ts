@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { before, it } from "node:test";
 import type { Express } from "express";
 import request from "supertest";
@@ -23,9 +23,9 @@ it("lists the public events path and documentation at the deployment URL", async
 
 it("includes the request user type when compiling the app entry", () => {
   execFileSync(process.execPath, [
-    path.join(path.dirname(require.resolve("typescript/package.json")), "bin", "tsc"),
+    fileURLToPath(new URL("bin/tsc", import.meta.resolve("typescript/package.json"))),
     "--ignoreConfig", "--noEmit", "--strict", "--esModuleInterop",
-    "--module", "Node16", "--moduleResolution", "Node16",
+    "--module", "ESNext", "--moduleResolution", "Bundler",
     "--target", "ES2022", "--skipLibCheck", "src/app.ts",
   ]);
 });

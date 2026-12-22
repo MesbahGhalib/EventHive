@@ -240,6 +240,15 @@ Run `npm run typecheck` to check the TypeScript types. To run the compiled serve
 
 The [live API](https://eventhive-api-delta.vercel.app) runs on Vercel with PostgreSQL on Neon. For a new deployment, set `DATABASE_URL`, `JWT_SECRET` and `JWT_EXPIRES_IN` in the project settings. Run the migrations against the target database before serving requests.
 
+Install the Vercel CLI and sign in once with `npm i -g vercel` and `vercel login`. From the project root, run both commands below for each release.
+
+```sh
+npm run build
+vercel --prod
+```
+
+Vercel routes every request to `dist/server.js`. This file comes from the local build and isn't checked into Git. The ESM bundle uses `createRequire`. The `postbuild` script rebuilds the separate CommonJS file without that ESM import.
+
 Stop the old server before running `npm run migrate` and start the updated build once the migrations finish. [Migration 005](src/migrations/005_booking_inventory.sql) moves seat adjustments and booking totals into PostgreSQL. Older versions of the API try to update the seat count themselves.
 
 Accounts created before the switch to SHA-256 prehashing need a password reset if the old password was 72 UTF-8 bytes or longer.

@@ -2,12 +2,14 @@
   "name": "eventhive-api",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "main": "dist/server.js",
   "scripts": {
+    "start": "node dist/server.js",
     "dev": "tsx watch ./src/server.ts",
     "build": "tsup",
+    "postbuild": "tsup src/server.ts --no-config --format cjs --target esnext --sourcemap",
     "typecheck": "tsc --noEmit",
-    "start": "node dist/server.js",
     "test": "tsx --test tests/*.test.ts",
     "migrate": "tsx src/config/migrate.ts"
   },
