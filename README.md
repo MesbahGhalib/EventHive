@@ -1,6 +1,6 @@
 # EventHive API
 
-[Browse live events](https://eventhive-api-delta.vercel.app/api/v1/events)
+[Live API](https://eventhive-api-delta.vercel.app) · [Browse events](https://eventhive-api-delta.vercel.app/api/v1/events)
 
 Anyone can browse events and search by title or description. Sign in to reserve tickets, check your bookings or cancel before an event starts. Organizers can also manage their own events.
 
@@ -157,24 +157,26 @@ The server calculates the total using the ticket price at the time of booking.
 
 ## API reference
 
+Use `https://eventhive-api-delta.vercel.app` as the base URL. The tables below show the full paths. Successful responses include `success`, `message` and `data`. Dates are in UTC and prices are strings with two decimal places.
+
 ### Accounts
 
 | Method and path | Access | Success | Common errors |
 | --- | --- | --- | --- |
-| `POST /auth/signup` | Public | `201` User registered | `400` Invalid fields, `409` Email already registered |
-| `POST /auth/login` | Public | `200` Token and user details | `400` Invalid fields, `401` Incorrect email or password |
+| `POST /api/v1/auth/signup` | Public | `201` User registered | `400` Invalid fields, `409` Email already registered |
+| `POST /api/v1/auth/login` | Public | `200` Token and user details | `400` Invalid fields, `401` Incorrect email or password |
 
 ### Events
 
 | Method and path | Access | Success | Common errors |
 | --- | --- | --- | --- |
-| `GET /events` | Public | `200` Events, newest first | `400` Invalid search parameter |
-| `GET /events/:id` | Public | `200` Event with organizer details | `400` Invalid ID, `404` Event missing |
-| `POST /events` | Organizer | `201` New event | `400` Invalid fields, `403` Attendee account |
-| `PATCH /events/:id` | Event owner | `200` Updated event | `400` Empty or invalid update, `403` Wrong owner, `404` Event missing |
-| `DELETE /events/:id` | Event owner | `200` with `data: null` | `400` Invalid ID or confirmed bookings, `403` Wrong owner, `404` Event missing |
+| `GET /api/v1/events` | Public | `200` Events, newest first | `400` Invalid search parameter |
+| `GET /api/v1/events/:id` | Public | `200` Event with organizer details | `400` Invalid ID, `404` Event missing |
+| `POST /api/v1/events` | Organizer | `201` New event | `400` Invalid fields, `403` Attendee account |
+| `PATCH /api/v1/events/:id` | Event owner | `200` Updated event | `400` Invalid ID, empty update, invalid fields or capacity below tickets sold, `403` Wrong owner, `404` Event missing |
+| `DELETE /api/v1/events/:id` | Event owner | `200` with `data: null` | `400` Invalid ID or confirmed bookings, `403` Wrong owner, `404` Event missing |
 
-`GET /events?search=dhaka` matches part of the title or description, ignoring case. An empty search result returns `data: []`. A single event also includes `organizer` with the organizer's `id`, `name` and `email`.
+`GET /api/v1/events?search=dhaka` matches part of the title or description, ignoring case. An empty search result returns `data: []`. A single event also includes `organizer` with the organizer's `id`, `name` and `email`.
 
 For an update, send only the fields you want to change. You can edit `title`, `description`, `category`, `date`, `location`, `total_seats` and `price`.
 
@@ -193,9 +195,9 @@ You can delete an event once it has no confirmed bookings. Deleting the event al
 
 | Method and path | Access | Success | Common errors |
 | --- | --- | --- | --- |
-| `POST /bookings` | Signed in | `201` Confirmed booking | `400` Invalid fields, insufficient seats or event started, `403` Own event, `404` Event missing |
-| `GET /bookings` | Signed in | `200` Your bookings, newest first | `401` Missing or invalid token |
-| `PATCH /bookings/:id/cancel` | Booking owner | `200` Cancelled booking | `400` Invalid ID or event started, `403` Wrong owner, `404` Booking missing, `409` Already cancelled |
+| `POST /api/v1/bookings` | Signed in | `201` Confirmed booking | `400` Invalid fields, insufficient seats or event started, `403` Own event, `404` Event missing |
+| `GET /api/v1/bookings` | Signed in | `200` Your bookings, newest first | `401` Missing or invalid token |
+| `PATCH /api/v1/bookings/:id/cancel` | Booking owner | `200` Cancelled booking | `400` Invalid ID or event started, `403` Wrong owner, `404` Booking missing, `409` Already cancelled |
 
 Booking history includes confirmed and cancelled bookings. Each entry has `id`, `tickets_booked`, `total_price`, `status`, `created_at` and an `event` object with `id`, `title`, `date` and `location`. If you haven't booked anything, the list is empty.
 
@@ -236,7 +238,7 @@ Run `npm run typecheck` to check the TypeScript types. To run the compiled serve
 
 ## Deployment and upgrades
 
-The [live API](https://eventhive-api-delta.vercel.app/api/v1/events) runs on Vercel. For a new deployment, set `DATABASE_URL`, `JWT_SECRET` and `JWT_EXPIRES_IN` in the project settings. Run the migrations against the target database before serving requests.
+The [live API](https://eventhive-api-delta.vercel.app) runs on Vercel with PostgreSQL on Neon. For a new deployment, set `DATABASE_URL`, `JWT_SECRET` and `JWT_EXPIRES_IN` in the project settings. Run the migrations against the target database before serving requests.
 
 Stop the old server before running `npm run migrate` and start the updated build once the migrations finish. [Migration 005](src/migrations/005_booking_inventory.sql) moves seat adjustments and booking totals into PostgreSQL. Older versions of the API try to update the seat count themselves.
 
