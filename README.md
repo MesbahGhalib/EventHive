@@ -1,18 +1,16 @@
 # EventHive API
 
-Anyone can [browse events](https://eventhive-api-delta.vercel.app/api/v1/events) and search by title or description. Sign in to reserve tickets, check your bookings or cancel before an event starts. Organizers can also manage their own events.
-
-The API uses Express 5 and TypeScript. It runs on Vercel with PostgreSQL on Neon.
+EventHive is a ticket booking API built with Express 5, TypeScript and PostgreSQL. Anyone can [browse events](https://eventhive-api-delta.vercel.app/api/v1/events). Sign in to book tickets or cancel a reservation. Organizers can also publish events, set ticket prices and adjust the number of seats.
 
 ## Final Submission Checklist
 
-- [x] **GitHub Repo (Public)** — <https://github.com/MesbahGhalib/EventHive>
-- [x] **Live Deployment (Public)** — <https://eventhive-api-delta.vercel.app>
-- [x] **Interview Video (Public)** — <https://youtu.be/Rg941gxEtL8>
+- [x] [GitHub repository](https://github.com/MesbahGhalib/EventHive)
+- [x] [Live deployment](https://eventhive-api-delta.vercel.app)
+- [x] [Interview video](https://youtu.be/Rg941gxEtL8) (JWT authentication and role-based access control)
 
 ## Run it locally
 
-You'll need Node.js 22 or 24 and an empty PostgreSQL database. The examples use a database named `eventhive`.
+Use Node.js 22 or 24 and an empty PostgreSQL database.
 
 ```sh
 git clone https://github.com/MesbahGhalib/EventHive.git
@@ -20,7 +18,7 @@ cd EventHive
 npm ci
 ```
 
-Copy [`.env.example`](.env.example) to `.env` in the project root. Set `DATABASE_URL` to your connection string and choose a random secret for signing tokens. You can leave the last two settings at their defaults.
+Copy [`.env.example`](.env.example) to `.env` in the project root. Replace the database URL and choose a random secret for signing tokens. This example uses a local database named `eventhive`.
 
 ```dotenv
 DATABASE_URL=postgresql://user:password@localhost:5432/eventhive
@@ -29,29 +27,31 @@ JWT_EXPIRES_IN=7d
 PORT=3000
 ```
 
+Run the migrations, then start the server.
+
 ```sh
 npm run migrate
 npm run dev
 ```
 
-Open [localhost:3000/api/v1/events](http://localhost:3000/api/v1/events). A fresh database returns an empty list.
+Open [localhost:3000/api/v1/events](http://localhost:3000/api/v1/events). You should see `"data": []` until you create your first event.
 
-To run the compiled server locally, use `npm run build` followed by `npm start`. For Vercel, run `npm run build` before `vercel --prod` to generate `dist/server.js`.
+The live API runs on Vercel with PostgreSQL on Neon. Run `npm run build` before `vercel --prod` so Vercel picks up the latest `dist/server.js`.
 
 ## API reference
 
-Base URL — <https://eventhive-api-delta.vercel.app>
+Use `http://localhost:3000` for the examples below. The same paths work on the live API at `https://eventhive-api-delta.vercel.app`. Send request bodies as `application/json`.
 
-Send request bodies as `application/json`. Successful responses include `success`, `message` and `data`. Dates are in UTC and prices are strings with two decimal places.
+Successful responses contain `success`, `message` and `data`. Use the IDs your server returns when you try the examples.
 
 ### Accounts
 
-| Method and path | Access | Success | Common errors |
-| --- | --- | --- | --- |
-| `POST /api/v1/auth/signup` | Public | `201` User registered | `400` Invalid fields, `409` Email already registered |
-| `POST /api/v1/auth/login` | Public | `200` Token and user details | `400` Invalid fields, `401` Incorrect email or password |
+| Request | Success | Errors |
+| --- | --- | --- |
+| `POST /api/v1/auth/signup` | `201` New account | `400` Invalid fields, `409` Email already registered |
+| `POST /api/v1/auth/login` | `200` Token and user details | `400` Invalid fields, `401` Incorrect email or password |
 
-#### Sign up
+Both routes are public. To try the booking flow, create two accounts. Start with the organizer.
 
 ```json
 {
@@ -62,9 +62,9 @@ Send request bodies as `application/json`. Successful responses include `success
 }
 ```
 
-Signup returns the user's `id`, `name`, `email`, `role`, `created_at` and `updated_at`. If you omit `role`, it defaults to `attendee`.
+The response includes `id`, `name`, `email`, `role`, `created_at` and `updated_at`. Sign up again with a different email and leave out `role`. It defaults to `attendee`.
 
-#### Sign in
+Log in as the organizer to create an event.
 
 ```json
 {
@@ -73,34 +73,30 @@ Signup returns the user's `id`, `name`, `email`, `role`, `created_at` and `updat
 }
 ```
 
-Use `data.token` from the login response for protected requests. `data.user` contains your `id`, `name`, `email` and `role`. Both header formats work.
+Login returns a JWT in `data.token` and your `id`, `name`, `email` and `role` in `data.user`.
 
-```http
-Authorization: Bearer <token>
-```
-
-```http
-Authorization: <token>
-```
+Send `Authorization: Bearer <token>` or `Authorization: <token>` on protected routes. A missing, expired or invalid token returns `401`.
 
 ### Events
 
-| Method and path | Access | Success | Common errors |
+| Request | Access | Success | Errors |
 | --- | --- | --- | --- |
 | `GET /api/v1/events` | Public | `200` Events, newest first | `400` Invalid search parameter |
-| `GET /api/v1/events/:id` | Public | `200` Event with organizer details | `400` Invalid ID, `404` Event missing |
+| `GET /api/v1/events/:id` | Public | `200` Event and organizer | `400` Invalid ID, `404` Event not found |
 | `POST /api/v1/events` | Organizer | `201` New event | `400` Invalid fields, `403` Attendee account |
-| `PATCH /api/v1/events/:id` | Event owner | `200` Updated event | `400` Invalid ID, empty update, invalid fields or capacity below tickets sold, `403` Wrong owner, `404` Event missing |
-| `DELETE /api/v1/events/:id` | Event owner | `200` with `data: null` | `400` Invalid ID or confirmed bookings, `403` Wrong owner, `404` Event missing |
+| `PATCH /api/v1/events/:id` | Event owner | `200` Updated event | `400` Invalid ID, empty update or invalid fields, `403` Wrong owner, `404` Event not found |
+| `DELETE /api/v1/events/:id` | Event owner | `200` with `data: null` | `400` Invalid ID or confirmed bookings, `403` Wrong owner, `404` Event not found |
 
-`GET /api/v1/events?search=dhaka` matches part of the title or description, ignoring case. An empty search result returns `data: []`. A single event also includes `organizer` with the organizer's `id`, `name` and `email`.
+[`GET /api/v1/events?search=dhaka`](https://eventhive-api-delta.vercel.app/api/v1/events?search=dhaka) finds events with “dhaka” anywhere in the title or description, ignoring case. If nothing matches, you get `data: []`.
 
 #### Create an event
+
+All seven fields are required. Use a positive integer for `total_seats` and a price of `0` or more with up to two decimal places.
 
 ```json
 {
   "title": "Old Dhaka Photo Walk",
-  "description": "Bring a phone or camera. We'll walk from the park to Sadarghat.",
+  "description": "Meet at the park gate at 7 am. We'll walk to Sadarghat.",
   "category": "photography",
   "date": "2027-11-12T07:00:00+06:00",
   "location": "Bahadur Shah Park, Dhaka",
@@ -109,9 +105,7 @@ Authorization: <token>
 }
 ```
 
-The API takes the organizer's ID from the token and starts with all 12 seats available. Send the price as a number with up to two decimal places. Use `0` for a free event.
-
-The `201` response shows the start time in UTC and the ticket price as a string.
+The API takes `organizer_id` from the token. The `201` response shows all 12 seats available, the start time in UTC and the price as a string.
 
 ```json
 {
@@ -120,7 +114,7 @@ The `201` response shows the start time in UTC and the ticket price as a string.
   "data": {
     "id": 1,
     "title": "Old Dhaka Photo Walk",
-    "description": "Bring a phone or camera. We'll walk from the park to Sadarghat.",
+    "description": "Meet at the park gate at 7 am. We'll walk to Sadarghat.",
     "category": "photography",
     "date": "2027-11-12T01:00:00.000Z",
     "location": "Bahadur Shah Park, Dhaka",
@@ -134,48 +128,46 @@ The `201` response shows the start time in UTC and the ticket price as a string.
 }
 ```
 
-#### Update or delete an event
+`GET /api/v1/events/1` also includes the organizer's `id`, `name` and `email` under `data.organizer`.
 
-For an update, send only the fields you want to change. You can edit `title`, `description`, `category`, `date`, `location`, `total_seats` and `price`.
+#### Change or delete an event
+
+Only the organizer who created an event can edit or delete it. Send at least one of `title`, `description`, `category`, `date`, `location`, `total_seats` or `price` in a `PATCH` request.
+
+To add four seats to the photo walk, send this body to `PATCH /api/v1/events/1`.
 
 ```json
-{
-  "total_seats": 16,
-  "price": 300
-}
+{ "total_seats": 16 }
 ```
 
-You can't reduce capacity below the number of confirmed tickets. Changes to the ticket price apply only to future bookings.
+With two tickets sold, that leaves 14 seats available. Setting `total_seats` below the number of confirmed tickets returns `400`. Price changes apply only to new bookings.
 
-You can delete an event once it has no confirmed bookings. Deleting the event also removes its cancelled bookings.
+You can delete an event once it has no confirmed bookings. Deleting it also removes its cancelled bookings.
 
 ### Bookings
 
-| Method and path | Access | Success | Common errors |
+| Request | Access | Success | Errors |
 | --- | --- | --- | --- |
-| `POST /api/v1/bookings` | Signed in | `201` Confirmed booking | `400` Invalid fields, insufficient seats or event started, `403` Own event, `404` Event missing |
+| `POST /api/v1/bookings` | Signed in | `201` Confirmed booking | `400` Invalid fields, too few seats or event already started, `403` Own event, `404` Event not found |
 | `GET /api/v1/bookings` | Signed in | `200` Your bookings, newest first | `401` Missing or invalid token |
-| `PATCH /api/v1/bookings/:id/cancel` | Booking owner | `200` Cancelled booking | `400` Invalid ID or event started, `403` Wrong owner, `404` Booking missing, `409` Already cancelled |
+| `PATCH /api/v1/bookings/:id/cancel` | Booking owner | `200` Cancelled booking | `400` Invalid ID or event already started, `403` Wrong owner, `404` Booking not found, `409` Already cancelled |
 
-#### Book tickets
+#### Reserve two tickets
 
-Both attendees and organizers can book tickets. Organizers can't book their own events.
+Sign in as the attendee and use that token to book the photo walk. Set `event_id` to the ID returned when you created the event. Both `event_id` and `tickets_booked` must be positive integers.
 
 ```json
-{
-  "event_id": 1,
-  "tickets_booked": 2
-}
+{ "event_id": 1, "tickets_booked": 2 }
 ```
 
-The server calculates the total using the ticket price at the time of booking.
+The two tickets cost 250 each, so the API reserves two seats and returns `"500.00"` as the total. If you use the organizer's token for their own event, you'll get `403`. Organizers can book other people's events.
 
 ```json
 {
   "success": true,
   "message": "Tickets booked successfully",
   "data": {
-    "id": 1,
+    "id": 7,
     "event_id": 1,
     "attendee_id": 2,
     "tickets_booked": 2,
@@ -187,15 +179,17 @@ The server calculates the total using the ticket price at the time of booking.
 }
 ```
 
-#### Booking history and cancellation
+#### Find or cancel a booking
 
-Booking history includes confirmed and cancelled bookings. Each entry has `id`, `tickets_booked`, `total_price`, `status`, `created_at` and an `event` object with `id`, `title`, `date` and `location`. If you haven't booked anything, the list is empty.
+`GET /api/v1/bookings` returns your confirmed and cancelled bookings. Each entry includes `id`, `tickets_booked`, `total_price`, `status`, `created_at` and an `event` object with `id`, `title`, `date` and `location`. An account with no bookings gets `data: []`.
 
-To cancel before the event starts, send `PATCH /api/v1/bookings/:id/cancel` with the booking ID and no request body. This releases the seats and returns the booking with `status` set to `cancelled` and a new `updated_at` timestamp.
+Use the **booking ID** to cancel. Here the booking ID is `7`, so send `PATCH /api/v1/bookings/7/cancel` with the attendee's token and no body.
 
-### Errors
+Cancellation frees both seats and returns the booking with `status` set to `cancelled` and a new `updated_at` timestamp. You can only book or cancel before the event starts.
 
-Every protected route returns `401` for a missing, expired or invalid token. A `400` validation error points to the field that needs fixing. Here's what happens if you request zero tickets.
+### Validation errors
+
+If you send `"tickets_booked": 0`, the API returns `400` and identifies the field you need to change.
 
 ```json
 {
@@ -207,4 +201,4 @@ Every protected route returns `401` for a missing, expired or invalid token. A `
 }
 ```
 
-When there aren't enough seats, the API returns `400` with the message `"Insufficient available seats for this event"`.
+If you request more seats than are available, the API returns `400` with the message `"Insufficient available seats for this event"`.
